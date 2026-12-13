@@ -2,7 +2,7 @@
 // Geobox API Composable
 // ===============================
 
-const API_BASE = (window.APP_CONFIG?.API_BASE || import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '')
+import { API_BASE } from '../utils/apiConfig.js'
 
 let accessToken = null;
 let tokenPromise = null;
@@ -24,11 +24,11 @@ async function getToken() {
   if (tokenPromise) return tokenPromise
 
   const pending = (async () => {
-    const username = import.meta.env.VITE_API_USER
-    const password = import.meta.env.VITE_API_PASS
+    const username = window.APP_CONFIG?.API_USER || import.meta.env.VITE_API_USER
+    const password = window.APP_CONFIG?.API_PASS || import.meta.env.VITE_API_PASS
 
     if (!username || !password) {
-      throw new Error('اطلاعات ورود (VITE_API_USER / VITE_API_PASS) در فایل .env تنظیم نشده است.')
+      throw new Error('اطلاعات ورود API در فایل config.js یا تنظیمات زمان بیلد مشخص نشده است.')
     }
 
     const formData = new URLSearchParams()

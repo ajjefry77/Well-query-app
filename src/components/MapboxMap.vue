@@ -144,7 +144,8 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
-import "mapbox-gl/dist/mapbox-gl.css";
+import "maplibre-gl/dist/maplibre-gl.css";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { resolveFeatureStyle, rampStops, defaultSymbology, DEFAULT_FEATURE_COLOR } from "../composables/useSymbology.js";
 import { syncContourOverlay } from '../utils/contourOverlay.js';
 import booleanIntersects from "@turf/boolean-intersects";
@@ -153,6 +154,7 @@ import pointToLineDistance from "@turf/point-to-line-distance";
 import turfCircle from "@turf/circle";
 import turfBuffer from "@turf/buffer";
 import { createMapLifecycle } from "../composables/mapLifecycle.js";
+import { BASEMAP_TILES } from "../utils/apiConfig.js";
 
 // ─── ابزارهای انتخاب عارضه (نقطه‌ای: کلیک اول + حرکت موس + کلیک دوم، بدون نیاز به درگ) ───
 const SELECT_TOOLS = [
@@ -295,11 +297,11 @@ const SYM_DOT_LAYER = 'sym-dot-layer'
 // line-dasharray در Mapbox داده‌محور نیست؛ پس برای هر سبک خط یک لایه جدا با فیلتر
 // روی _sym_dash می‌سازیم. شکل‌های نقطه‌ای غیر‌دایره هم با لایه symbol رندر می‌شوند.
 const POINT_SHAPES = [
-  { id: 'square', char: '■' },
-  { id: 'triangle', char: '▲' },
-  { id: 'diamond', char: '◆' },
-  { id: 'cross', char: '✕' },
-  { id: 'star', char: '★' },
+  { id: 'square' },
+  { id: 'triangle' },
+  { id: 'diamond' },
+  { id: 'cross' },
+  { id: 'star' },
 ]
 const WELL_LAYER_IDS = [
   'wells-fill',
@@ -373,7 +375,7 @@ function refreshSymLayers() {
 
 // ─── لود تنبل mapbox/draw: ایمپورت استاتیک حذف شد تا باندل اولیه ~۱MB سبک‌تر شود ───
 // mapbox-gl فقط وقتی این کامپوننت (async) باز شود دانلود می‌شود، نه در لود اول صفحه.
-let mapboxgl = null;
+let maplibregl = null;
 let MapboxDraw = null;
 let drawLoadPromise = null;
 let utmMod = null;
@@ -448,7 +450,6 @@ const toolError = ref(null);
 const mapLifecycle = createMapLifecycle();
 let drawRevision = 0;
 let drawReadyHandler = null;
-let styleLoadHandler = null;
 
 const selectedColor = ref("#3498db");
 
@@ -980,9 +981,19 @@ function scheduleHighlight() {
   }
 }
 
-const LIGHT_STYLE = "mapbox://styles/aseman1005/ckgamsxfo131a1arvafwa8e5n";
-const DARK_STYLE = "mapbox://styles/mapbox/dark-v11";
-let lastStyle = props.theme === "dark" ? DARK_STYLE : LIGHT_STYLE;
+// آدرس تایل‌ها از utils/apiConfig.js می‌آید (بر اساس APP_CONFIG.API_BASE)
+const BASEMAP_STYLE = {
+  version: 8,
+  sources: {
+    geobox: {
+      type: "raster",
+      tiles: [BASEMAP_TILES[props.theme === "dark" ? "dark" : "light"]],
+      tileSize: 256,
+    },
+  },
+  layers: [{ id: "geobox-basemap", type: "raster", source: "geobox" }],
+};
+let lastMapTheme = props.theme === "dark" ? "dark" : "light";
 
 const mouse = ref({ lat: "", lng: "", utm: "" });
 
@@ -1226,7 +1237,7 @@ function updateLabels() {
     const center = getFeatureCenter(f);
     if (!center) return;
     labelMarkers.push(
-      new mapboxgl.Marker({ element: makeLabelEl(text), anchor: "center" })
+      new maplibregl.Marker({ element: makeLabelEl(text), anchor: "center" })
         .setLngLat(center)
         .addTo(map),
     );
@@ -1260,7 +1271,7 @@ function updateLiveLabel() {
   const center = getFeatureCenter(live);
   if (!center) return;
   const el = makeLabelEl(text);
-  liveLabelMarker = new mapboxgl.Marker({ element: el, anchor: "center" })
+  liveLabelMarker = new maplibregl.Marker({ element: el, anchor: "center" })
     .setLngLat(center)
     .addTo(map);
 }
@@ -1278,6 +1289,14 @@ async function ensureDrawLoaded() {
   if (!drawLoadPromise) {
     drawLoadPromise = import("@mapbox/mapbox-gl-draw").then(m => {
       MapboxDraw = m.default ?? m;
+      const classes = MapboxDraw.constants?.classes;
+      if (classes) Object.assign(classes, {
+        CANVAS: "maplibregl-canvas",
+        CONTROL_BASE: "maplibregl-ctrl",
+        CONTROL_PREFIX: "maplibregl-ctrl-",
+        CONTROL_GROUP: "maplibregl-ctrl-group",
+        ATTRIBUTION: "maplibregl-ctrl-attrib",
+      });
     }).finally(() => { drawLoadPromise = null; });
   }
   await drawLoadPromise;
@@ -1649,7 +1668,7 @@ function showStackedPopup(items, lngLat) {
     lastInfoPopup = null;
     previous.remove();
   }
-  const popup = new mapboxgl.Popup({ maxWidth: "340px" })
+  const popup = new maplibregl.Popup({ maxWidth: "340px" })
     .setLngLat(lngLat)
     .setHTML(multiPopupHTML(items))
     .addTo(map);
@@ -1724,7 +1743,7 @@ function bindWellEventsOnce() {
 
 function fitGeoJSON(geojson) {
   try {
-    const bounds = new mapboxgl.LngLatBounds();
+    const bounds = new maplibregl.LngLatBounds();
     // روی مجموعه‌های بزرگ فقط نمونه برای bounds کافی است (fit دقیق لازم نیست)
     const feats = geojson.features;
     const step = feats.length > 2000 ? Math.ceil(feats.length / 2000) : 1;
@@ -1885,8 +1904,37 @@ function _pointTextSize() {
     ["*", ["coalesce", ["get", "_sym_size"], 6], 2.4],
   ];
 }
+function ensurePointShapeImages() {
+  if (!map) return;
+  const size = 64;
+  for (const shape of POINT_SHAPES) {
+    const id = `well-shape-${shape.id}`;
+    if (map.hasImage(id)) continue;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    if (shape.id === 'square') ctx.rect(10, 10, 44, 44);
+    else if (shape.id === 'triangle') { ctx.moveTo(32, 7); ctx.lineTo(58, 55); ctx.lineTo(6, 55); ctx.closePath(); }
+    else if (shape.id === 'diamond') { ctx.moveTo(32, 5); ctx.lineTo(59, 32); ctx.lineTo(32, 59); ctx.lineTo(5, 32); ctx.closePath(); }
+    else if (shape.id === 'cross') { ctx.rect(25, 6, 14, 52); ctx.rect(6, 25, 52, 14); }
+    else {
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 12 : 27;
+        const x = 32 + Math.cos(a) * r, y = 32 + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+    ctx.fill();
+    map.addImage(id, ctx.getImageData(0, 0, size, size), { sdf: true });
+  }
+}
 function addDashAndShapeLayers() {
   if (!map || !map.getSource("wells-src")) return;
+  ensurePointShapeImages();
   const polyGeoms = ["literal", ["Polygon", "MultiPolygon"]];
   const lineGeoms = ["literal", ["LineString", "MultiLineString"]];
   const ptGeoms = ["literal", ["Point", "MultiPoint"]];
@@ -1924,24 +1972,23 @@ function addDashAndShapeLayers() {
       });
     }
   }
-  for (const s of POINT_SHAPES) {
-    const lid = "wells-pt-" + s.id;
-    if (map.getLayer(lid)) continue;
+  for (const shape of POINT_SHAPES) {
+    const id = `wells-pt-${shape.id}`;
+    if (map.getLayer(id)) continue;
     map.addLayer({
-      id: lid, type: "symbol", source: "wells-src",
-      filter: ["all", ["in", ["geometry-type"], ptGeoms], ["==", ["get", "_sym_shape"], s.id]],
+      id, type: 'symbol', source: 'wells-src',
+      filter: ['all', ['in', ['geometry-type'], ptGeoms], ['==', ['get', '_sym_shape'], shape.id]],
       layout: {
-        "text-field": s.char,
-        "text-size": _pointTextSize(),
-        "text-allow-overlap": true,
-        "text-ignore-placement": true,
-        "text-anchor": "center",
+        'icon-image': `well-shape-${shape.id}`,
+        'icon-size': ['/', _pointTextSize(), 64],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
       paint: {
-        "text-color": _pointColor(),
-        "text-halo-color": _pointHalo(),
-        "text-halo-width": ["coalesce", ["get", "_sym_strokew"], 1.5],
-        "text-opacity": _pointOpacity(),
+        'icon-color': _pointColor(),
+        'icon-halo-color': _pointHalo(),
+        'icon-halo-width': ['coalesce', ['get', '_sym_strokew'], 1.5],
+        'icon-opacity': _pointOpacity(),
       },
     });
   }
@@ -2491,14 +2538,14 @@ function renderMarkers(fit = true) {
         } catch {}
       });
       markers.push(
-        new mapboxgl.Marker(el)
+        new maplibregl.Marker(el)
           .setLngLat([w.lng, w.lat])
           .addTo(map),
       );
     });
     const pts = props.wells.filter((w) => Number.isFinite(+w.lat) && Number.isFinite(+w.lng));
     if (pts.length) {
-      const bounds = new mapboxgl.LngLatBounds();
+      const bounds = new maplibregl.LngLatBounds();
       pts.forEach((w) => bounds.extend([+w.lng, +w.lat]));
       if (fit) map.fitBounds(bounds, { padding: 48, maxZoom: 14, duration: 800 });
     }
@@ -2531,26 +2578,16 @@ function onMouseMove(e) {
 }
 
 onMounted(async () => {
-  const [{ default: mb }] = await Promise.all([
-    import("mapbox-gl"),
+  const [mb] = await Promise.all([
+    import("maplibre-gl"),
   ]);
   if (!mapLifecycle.active) return;
-  mapboxgl = mb;
-  mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN ?? "pk.YOUR_TOKEN_HERE";
-  try {
-    if (mapboxgl.getRTLTextPluginStatus() === "unavailable") {
-      mapboxgl.setRTLTextPlugin(
-        "https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-rtl-text/v0.2.3/mapbox-gl-rtl-text.js",
-        null,
-        true,
-      );
-    }
-  } catch {}
+  maplibregl = mb;
+  maplibregl.setWorkerUrl(maplibreWorkerUrl);
   const weak = (() => { try { return (navigator?.deviceMemory ?? 8) <= 4 || (navigator?.hardwareConcurrency ?? 8) <= 4; } catch { return false; } })();
-  lastStyle = props.theme === "dark" ? DARK_STYLE : LIGHT_STYLE;
-  map = new mapboxgl.Map({
+  map = new maplibregl.Map({
     container: mapEl.value,
-    style: lastStyle,
+    style: { ...BASEMAP_STYLE },
     center: [53, 32],
     zoom: 5,
     attributionControl: false,
@@ -2559,7 +2596,7 @@ onMounted(async () => {
     trackResize: true,
     fadeDuration: weak ? 0 : 300,
   });
-  map.addControl(new mapboxgl.NavigationControl(), "bottom-left");
+  map.addControl(new maplibregl.NavigationControl(), "bottom-left");
   if (typeof ResizeObserver !== 'undefined') {
     containerObserver = new ResizeObserver(() => { if (mapLifecycle.active && map) map.resize(); });
     containerObserver.observe(mapEl.value);
@@ -2573,7 +2610,7 @@ onMounted(async () => {
       try { syncModsFromDomEvent(e?.originalEvent); } catch {}
       // کلیک روی مارکر DOM را هندلر مارکر انجام داده است
       try {
-        if (e?.originalEvent?.target?.closest?.(".mapboxgl-marker,.mapboxgl-popup")) return;
+        if (e?.originalEvent?.target?.closest?.(".maplibregl-marker,.maplibregl-popup")) return;
       } catch {}
       // مستطیل/دایره نقطه‌ای: کلیک اول لنگر، کلیک دوم ثبت (روی عارضه یا فضای خالی فرقی ندارد)
       if (props.selectionTool === "rectangle" || props.selectionTool === "circle") {
@@ -2620,6 +2657,7 @@ onMounted(async () => {
   try { map.touchZoomRotate?.disableRotation(); } catch {}
   map.on("load", () => {
     if (!mapLifecycle.active) return;
+    applyMapTheme(props.theme);
     initDrawnSource();
     disableMapRotation();
     map.on("mousemove", onMouseMove);
@@ -2644,7 +2682,6 @@ onBeforeUnmount(() => {
   mouseRevision++;
   picking = false;
   pickerCb = null;
-  if (map && styleLoadHandler) map.off("style.load", styleLoadHandler);
   removeDraw();
   unbindWellEvents();
   clearMarkers();
@@ -2811,31 +2848,11 @@ watch(() => props.symVersion, () => scheduleRender(true))
 // ─── تعویض تم نقشه (روشن ↔ تیره) ──────────────────────────
 function applyMapTheme(t) {
   if (!mapLifecycle.active || !map) return;
-  const next = t === "dark" ? DARK_STYLE : LIGHT_STYLE;
-  if (next === lastStyle) return;
-  lastStyle = next;
-
-  removeDraw();
-  clearLiveLabel();
-  if (styleLoadHandler) map.off("style.load", styleLoadHandler);
-
-  unbindWellEvents();
-  map.off('idle', renderOnIdle);
-  map.off('idle', refreshContourOverlay);
-  pendingRenderFit = false;
-  map.setStyle(next);
-  styleLoadHandler = () => {
-    if (!mapLifecycle.active) return;
-    styleLoadHandler = null;
-    initDrawnSource();
-    refreshDrawnSource();
-    renderMarkers(false);
-    updateLabels();
-    if (activeMode.value && drawSubTool.value) {
-      createDrawInstance(activeMode.value, drawSubTool.value);
-    }
-  };
-  map.once("style.load", styleLoadHandler);
+  const next = t === "dark" ? "dark" : "light";
+  const source = map.getSource("geobox");
+  if (!source || next === lastMapTheme) return;
+  source.setTiles([BASEMAP_TILES[next]]);
+  lastMapTheme = next;
 }
 watch(() => props.theme, applyMapTheme);
 watch(() => props.contourLayer, refreshContourOverlay);
@@ -2843,7 +2860,7 @@ watch(() => props.contourLayer, refreshContourOverlay);
 // زوم ملایم روی مجموعه‌ای از سطرهای نتیجه (مبنای دکمه‌های «اجرا/اعمال»)
 function fitRowsToBounds(feats, { padding = 60, maxZoom = 14 } = {}) {
   if (!map || !Array.isArray(feats) || !feats.length) return;
-  const bounds = new mapboxgl.LngLatBounds();
+  const bounds = new maplibregl.LngLatBounds();
   let has = false;
   const extend = (c) => {
     if (Array.isArray(c) && Number.isFinite(+c[0]) && Number.isFinite(+c[1])) {
@@ -2928,7 +2945,7 @@ defineExpose({
       const markerEl = document.createElement("div");
       markerEl.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="44"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#f97316" stroke="#fff" stroke-width="2"/><circle cx="12" cy="9" r="3.5" fill="#fff"/></svg>`;
       el.appendChild(markerEl);
-      map._pickerMarker = new mapboxgl.Marker(el)
+      map._pickerMarker = new maplibregl.Marker(el)
         .setLngLat(e.lngLat)
         .addTo(map);
       const cb = pickerCb;

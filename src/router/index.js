@@ -1,7 +1,7 @@
-import { reactive, defineComponent, h, defineAsyncComponent } from 'vue'
+import { reactive, defineComponent, h, defineAsyncComponent, markRaw } from 'vue'
 
-const HomeView = defineAsyncComponent(() => import('../views/HomeView.vue'))
-const NotFound = defineAsyncComponent(() => import('../views/NotFound.vue'))
+const HomeView = markRaw(defineAsyncComponent(() => import('../views/HomeView.vue')))
+const NotFound = markRaw(defineAsyncComponent(() => import('../views/NotFound.vue')))
 
 const SITE_TITLE = 'واکاوی لایه‌های مکانی'
 

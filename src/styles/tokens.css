@@ -301,7 +301,7 @@ input[type='range'] { accent-color: var(--brand); }
 .wqa-popup__page { display: none; }
 .wqa-popup__page--active { display: block; }
 
-.map-shell .mapboxgl-popup-content {
+.map-shell .maplibregl-popup-content {
   background: var(--bg-panel);
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
@@ -309,19 +309,19 @@ input[type='range'] { accent-color: var(--brand); }
   box-shadow: var(--shadow-lg);
   padding: 12px 14px;
 }
-.map-shell .mapboxgl-popup-close-button {
+.map-shell .maplibregl-popup-close-button {
   color: var(--text-muted);
   font-size: 16px;
   padding: 4px 8px;
 }
-.map-shell .mapboxgl-popup-close-button:hover {
+.map-shell .maplibregl-popup-close-button:hover {
   color: var(--accent-danger);
   background: transparent;
 }
-.map-shell .mapboxgl-popup-anchor-top .mapboxgl-popup-tip { border-bottom-color: var(--bg-panel); }
-.map-shell .mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip { border-top-color: var(--bg-panel); }
-.map-shell .mapboxgl-popup-anchor-left .mapboxgl-popup-tip { border-right-color: var(--bg-panel); }
-.map-shell .mapboxgl-popup-anchor-right .mapboxgl-popup-tip { border-left-color: var(--bg-panel); }
+.map-shell .maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--bg-panel); }
+.map-shell .maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--bg-panel); }
+.map-shell .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--bg-panel); }
+.map-shell .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--bg-panel); }
 
 .map-shell .leaflet-popup-content-wrapper {
   background: var(--bg-panel);
